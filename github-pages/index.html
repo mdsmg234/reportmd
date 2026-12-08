@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MD REPORT CENTER</title>
+  <meta name="description" content="MD REPORT CENTER - Pusat akses laporan Merchandising. One Link, All Reports.">
+  <style>
+    body { margin: 0; min-height: 100vh; display: grid; place-items: center; text-align: center;
+           font-family: Inter, system-ui, sans-serif; color: #fff; background: linear-gradient(135deg, #0a1a3f, #2449b8); }
+    main { padding: 24px; }
+    h1 { margin: 16px 0 4px; font-size: 24px; }
+    .spin { width: 40px; height: 40px; margin: auto; border: 4px solid rgba(255,255,255,.25);
+            border-top-color: #fff; border-radius: 50%; animation: s .8s linear infinite; }
+    a { display: inline-block; margin-top: 16px; padding: 12px 20px; border-radius: 12px;
+        background: #fff; color: #0f2557; font-weight: 700; text-decoration: none; }
+    @keyframes s { to { transform: rotate(360deg); } }
+  </style>
+</head>
+<body>
+  <main>
+    <div class="spin" id="spin"></div>
+    <h1>MD REPORT CENTER</h1>
+    <p id="status">Membuka aplikasi...</p>
+    <a id="link" hidden>Klik di sini jika tidak otomatis terbuka</a>
+    <noscript><p>Aktifkan JavaScript untuk membuka aplikasi.</p></noscript>
+  </main>
+
+  <script>
+    // ====== KONFIGURASI: tempel URL Web App Apps Script (berakhiran /exec) ======
+    var WEB_APP_URL = 'GANTI_DENGAN_URL_WEB_APP';
+    // ===========================================================================
+
+    var valid = /^https:\/\/script\.google\.com\/(a\/)?(macros\/)?[^?#]*\/exec$/.test(WEB_APP_URL);
+    if (valid) {
+      var target = WEB_APP_URL + (location.search === '?page=admin' ? '?page=admin' : '');
+      var link = document.getElementById('link');
+      link.href = target;
+      link.hidden = false;
+      location.replace(target);
+    } else {
+      document.getElementById('spin').hidden = true;
+      document.getElementById('status').textContent = 'Aplikasi belum dikonfigurasi. Hubungi admin.';
+    }
+  </script>
+</body>
+</html>

@@ -1,0 +1,505 @@
+<script>
+(function () {
+  'use strict';
+
+  var state = { reports: [], categories: [], total: 0, publicSubmit: true, filter: 'SEMUA' };
+  var admin = { token: '', data: null, editing: null };
+  var formToken = '';
+  var formMode = 'public';
+
+  function $(id) { return document.getElementById(id); }
+
+  /** Membuat elemen. Teks selalu lewat textContent sehingga aman dari XSS. */
+  function el(tag, cls, text) {
+    var node = document.createElement(tag);
+    if (cls) node.className = cls;
+    if (text != null) node.textContent = text;
+    return node;
+  }
+
+  function icon(name) {
+    var i = document.createElement('i');
+    i.setAttribute('data-lucide', name);
+    return i;
+  }
+
+  function drawIcons() {
+    if (window.lucide) window.lucide.createIcons();
+  }
+
+  function server(name) {
+    var args = Array.prototype.slice.call(arguments, 1);
+    return new Promise(function (resolve, reject) {
+      var run = google.script.run
+        .withSuccessHandler(function (res) {
+          if (res && res.ok) return resolve(res.data);
+          var err = new Error((res && res.error) || 'Terjadi kesalahan.');
+          err.code = res && res.code;
+          reject(err);
+        })
+        .withFailureHandler(function () {
+          reject(new Error('Tidak bisa terhubung ke server. Periksa internet lalu coba lagi.'));
+        });
+      run[name].apply(run, args);
+    });
+  }
+
+  function toast(message, type) {
+    var box = el('div', 'toast ' + (type === 'error' ? 'bg-red-600' : 'bg-emerald-600'), message);
+    $('toasts').appendChild(box);
+    setTimeout(function () { box.remove(); }, 4500);
+  }
+
+  function busy(button, on) {
+    if (!button) return;
+    button.disabled = on;
+    button.classList.toggle('opacity-60', on);
+  }
+
+  function formatDate(iso) {
+    if (!iso) return '';
+    return new Date(iso).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' });
+  }
+
+  /* ---------- Beranda ---------- */
+
+  function load(silent) {
+    if (!silent) {
+      $('loading').classList.remove('hidden');
+      $('loadError').classList.add('hidden');
+    }
+    return server('getPublicData').then(function (data) {
+      state.reports = data.reports;
+      state.categories = data.categories;
+      state.total = data.total;
+      state.publicSubmit = data.publicSubmit;
+      $('loading').classList.add('hidden');
+      $('loadError').classList.add('hidden');
+      renderStats();
+      renderChips();
+      renderGrid();
+      $('btnAdd').classList.toggle('hidden', !state.publicSubmit);
+    }).catch(function (err) {
+      $('loading').classList.add('hidden');
+      $('loadErrorText').textContent = err.message;
+      $('loadError').classList.remove('hidden');
+    });
+  }
+
+  function newest(list) {
+    return list.slice().sort(function (a, b) { return b.createdAt.localeCompare(a.createdAt); });
+  }
+
+  function renderStats() {
+    $('statTotal').textContent = state.total;
+    $('statCategories').textContent = state.categories.length;
+    $('statActive').textContent = state.reports.length;
+    var latest = newest(state.reports)[0];
+    $('statLatest').textContent = latest ? latest.name : 'Belum ada';
+  }
+
+  function renderChips() {
+    var names = state.categories.slice();
+    state.reports.forEach(function (r) {
+      if (names.indexOf(r.category) < 0) names.push(r.category);
+    });
+    if (state.filter !== 'SEMUA' && names.indexOf(state.filter) < 0) state.filter = 'SEMUA';
+    var nav = $('chips');
+    nav.textContent = '';
+    ['SEMUA'].concat(names).forEach(function (name) {
+      var chip = el('button', 'chip' + (state.filter === name ? ' chip-on' : ''), name);
+      chip.type = 'button';
+      chip.setAttribute('aria-pressed', String(state.filter === name));
+      chip.addEventListener('click', function () {
+        state.filter = name;
+        renderChips();
+        renderGrid();
+      });
+      nav.appendChild(chip);
+    });
+  }
+
+  function renderGrid() {
+    var q = $('search').value.trim().toLowerCase();
+    var list = state.reports.filter(function (r) {
+      return (state.filter === 'SEMUA' || r.category === state.filter) && r.name.toLowerCase().indexOf(q) >= 0;
+    });
+    if ($('sort').value === 'newest') list = newest(list);
+    if ($('sort').value === 'name') list.sort(function (a, b) { return a.name.localeCompare(b.name, 'id'); });
+
+    var grid = $('grid');
+    grid.textContent = '';
+    list.forEach(function (r) {
+      var card = el('a', 'card group');
+      card.href = r.url;
+      card.target = '_blank';
+      card.rel = 'noopener noreferrer';
+
+      var top = el('div', 'flex items-center justify-between');
+      var badge = el('span', 'grid h-10 w-10 place-items-center rounded-xl bg-blue-50 text-royal-600');
+      badge.appendChild(icon('file-spreadsheet'));
+      top.appendChild(badge);
+      top.appendChild(el('span', 'badge', r.category));
+      card.appendChild(top);
+
+      card.appendChild(el('h3', 'mt-3 break-words font-bold text-navy-900', r.name));
+      if (r.description) card.appendChild(el('p', 'mt-1 line-clamp-3 break-words text-sm text-slate-500', r.description));
+
+      var foot = el('div', 'mt-auto flex items-center justify-between pt-4 text-xs text-slate-400');
+      foot.appendChild(el('span', '', formatDate(r.createdAt)));
+      var open = el('span', 'flex items-center gap-1 font-semibold text-royal-600', 'Buka');
+      open.appendChild(icon('external-link'));
+      foot.appendChild(open);
+      card.appendChild(foot);
+      grid.appendChild(card);
+    });
+
+    var empty = $('emptyState');
+    empty.classList.toggle('hidden', list.length > 0);
+    empty.textContent = state.reports.length
+      ? 'Tidak ada laporan yang cocok. Ubah kata kunci atau kategori.'
+      : 'Belum ada laporan. Klik "Tambah Laporan" untuk mendaftarkan yang pertama.';
+    drawIcons();
+  }
+
+  /* ---------- Formulir laporan ---------- */
+
+  function openForm(mode, report) {
+    formMode = mode;
+    admin.editing = report || null;
+    $('reportForm').reset();
+    $('formError').classList.add('hidden');
+    $('modalTitle').textContent = report ? 'Edit Laporan' : 'Tambah Laporan';
+
+    var names = mode === 'admin'
+      ? admin.data.categories.filter(function (c) {
+          return c.status === 'AKTIF' || (report && c.name === report.category);
+        }).map(function (c) { return c.name; })
+      : state.categories;
+    var select = $('fCategory');
+    select.textContent = '';
+    var first = el('option', '', 'Pilih kategori');
+    first.value = '';
+    select.appendChild(first);
+    names.forEach(function (n) { select.appendChild(el('option', '', n)); });
+
+    if (report) {
+      $('fName').value = report.name;
+      select.value = report.category;
+      $('fDescription').value = report.description;
+      $('fUrl').value = report.url;
+    }
+    if (mode === 'public') {
+      formToken = '';
+      server('getFormToken').then(function (d) { formToken = d.token; }).catch(showFormError);
+    }
+    $('reportModal').classList.remove('hidden');
+    $('fName').focus();
+  }
+
+  function showFormError(err) {
+    $('formError').textContent = err.message;
+    $('formError').classList.remove('hidden');
+  }
+
+  function submitForm(event) {
+    event.preventDefault();
+    $('formError').classList.add('hidden');
+    var data = {
+      name: $('fName').value.trim(),
+      category: $('fCategory').value,
+      description: $('fDescription').value.trim(),
+      url: $('fUrl').value.trim()
+    };
+    if (!data.name) return showFormError(new Error('Nama laporan wajib diisi.'));
+    if (!data.category) return showFormError(new Error('Pilih kategori.'));
+    if (!data.url) return showFormError(new Error('Link Spreadsheet wajib diisi.'));
+    if (data.url.indexOf('https://docs.google.com/spreadsheets/') !== 0) {
+      return showFormError(new Error('Link harus diawali https://docs.google.com/spreadsheets/'));
+    }
+
+    var request;
+    if (formMode === 'public') {
+      data.token = formToken;
+      data.website = $('fWebsite').value;
+      request = server('submitReport', data);
+    } else if (admin.editing) {
+      data.id = admin.editing.id;
+      request = adminRequest('updateReport', data);
+    } else {
+      request = adminRequest('addReport', data);
+    }
+
+    busy($('btnSave'), true);
+    request.then(function () {
+      $('reportModal').classList.add('hidden');
+      toast('Laporan berhasil disimpan.');
+      if (formMode === 'public') {
+        state.filter = 'SEMUA';
+        $('search').value = '';
+        return load(true);
+      }
+      return refreshAdmin();
+    }).catch(function (err) {
+      showFormError(err);
+      toast(err.message, 'error');
+    }).then(function () { busy($('btnSave'), false); });
+  }
+
+  /* ---------- Dialog konfirmasi ---------- */
+
+  var askDone = null;
+
+  function ask(text, inputValue) {
+    $('askText').textContent = text;
+    var input = $('askInput');
+    var withInput = inputValue != null;
+    input.classList.toggle('hidden', !withInput);
+    input.value = withInput ? inputValue : '';
+    $('askModal').classList.remove('hidden');
+    (withInput ? input : $('askOk')).focus();
+    return new Promise(function (resolve) {
+      askDone = function (ok) {
+        $('askModal').classList.add('hidden');
+        askDone = null;
+        resolve(ok ? (withInput ? input.value : true) : null);
+      };
+    });
+  }
+
+  /* ---------- Admin ---------- */
+
+  function showView(name) {
+    $('viewHome').classList.toggle('hidden', name !== 'home');
+    $('viewAdmin').classList.toggle('hidden', name !== 'admin');
+    var nav = $('btnNav');
+    nav.textContent = '';
+    nav.appendChild(icon(name === 'admin' ? 'house' : 'shield'));
+    nav.appendChild(el('span', '', name === 'admin' ? 'Beranda' : 'Admin'));
+    nav.setAttribute('data-view', name);
+    drawIcons();
+  }
+
+  function signedOut() {
+    admin.token = '';
+    admin.data = null;
+    $('adminPanel').classList.add('hidden');
+    $('loginForm').classList.remove('hidden');
+    $('reportModal').classList.add('hidden');
+  }
+
+  function adminRequest(action, payload) {
+    return server('adminCall', admin.token, action, payload || {}).catch(function (err) {
+      if (err.code === 'AUTH') signedOut();
+      throw err;
+    });
+  }
+
+  function refreshAdmin() {
+    return adminRequest('data').then(function (data) {
+      admin.data = data;
+      renderAdmin();
+      load(true);
+    }).catch(function (err) { toast(err.message, 'error'); });
+  }
+
+  function run(action, payload, message) {
+    return adminRequest(action, payload).then(function () {
+      toast(message);
+      return refreshAdmin();
+    }).catch(function (err) {
+      toast(err.message, 'error');
+      if (admin.data) renderAdmin();
+    });
+  }
+
+  function iconButton(name, label, onClick, disabled) {
+    var b = el('button', 'icon-btn');
+    b.type = 'button';
+    b.title = label;
+    b.setAttribute('aria-label', label);
+    b.disabled = !!disabled;
+    b.appendChild(icon(name));
+    b.addEventListener('click', onClick);
+    return b;
+  }
+
+  function row(title, subtitle, off, buttons) {
+    var li = el('li', 'flex flex-col gap-2 py-3 sm:flex-row sm:items-center');
+    var text = el('div', 'min-w-0 flex-1' + (off ? ' opacity-50' : ''));
+    text.appendChild(el('p', 'break-words text-sm font-semibold text-navy-900', title));
+    text.appendChild(el('p', 'break-words text-xs text-slate-500', subtitle));
+    li.appendChild(text);
+    var actions = el('div', 'flex shrink-0 gap-1');
+    buttons.forEach(function (b) { actions.appendChild(b); });
+    li.appendChild(actions);
+    return li;
+  }
+
+  function renderAdmin() {
+    renderAdminReports();
+
+    var cats = $('adminCategories');
+    cats.textContent = '';
+    admin.data.categories.forEach(function (c) {
+      var on = c.status === 'AKTIF';
+      cats.appendChild(row(c.name, c.count + ' laporan' + (on ? '' : ' • nonaktif'), !on, [
+        iconButton('pencil', 'Ubah nama', function () {
+          ask('Nama baru untuk kategori ' + c.name, c.name).then(function (name) {
+            if (name != null) run('renameCategory', { id: c.id, name: name }, 'Kategori diubah.');
+          });
+        }),
+        iconButton(on ? 'eye-off' : 'eye', on ? 'Nonaktifkan' : 'Aktifkan', function () {
+          run('toggleCategory', { id: c.id }, 'Status kategori diubah.');
+        }),
+        iconButton('trash-2', 'Hapus', function () {
+          ask('Hapus kategori ' + c.name + '?').then(function (ok) {
+            if (ok) run('deleteCategory', { id: c.id }, 'Kategori dihapus.');
+          });
+        })
+      ]));
+    });
+
+    var log = $('adminLog');
+    log.textContent = '';
+    admin.data.log.forEach(function (a) {
+      var when = a.time ? new Date(a.time).toLocaleString('id-ID') : '';
+      log.appendChild(row(a.action + (a.name ? ' — ' + a.name : ''), when + ' • ' + a.description, false, []));
+    });
+
+    renderAdminStats();
+    $('publicSubmit').checked = admin.data.publicSubmit;
+    drawIcons();
+  }
+
+  function renderAdminReports() {
+    var q = $('adminSearch').value.trim().toLowerCase();
+    var all = admin.data.reports;
+    var list = $('adminReports');
+    list.textContent = '';
+    all.forEach(function (r, i) {
+      if (r.name.toLowerCase().indexOf(q) < 0) return;
+      var on = r.status === 'AKTIF';
+      list.appendChild(row(r.name, r.category + ' • ' + formatDate(r.createdAt) + (on ? '' : ' • nonaktif'), !on, [
+        iconButton('arrow-up', 'Naikkan', function () { run('moveReport', { id: r.id, direction: 'up' }, 'Urutan diubah.'); }, i === 0 || !!q),
+        iconButton('arrow-down', 'Turunkan', function () { run('moveReport', { id: r.id, direction: 'down' }, 'Urutan diubah.'); }, i === all.length - 1 || !!q),
+        iconButton('external-link', 'Buka Spreadsheet', function () { window.open(r.url, '_blank', 'noopener'); }),
+        iconButton('pencil', 'Edit', function () { openForm('admin', r); drawIcons(); }),
+        iconButton(on ? 'eye-off' : 'eye', on ? 'Nonaktifkan' : 'Aktifkan', function () {
+          run('toggleReport', { id: r.id }, 'Status laporan diubah.');
+        }),
+        iconButton('trash-2', 'Hapus', function () {
+          ask('Hapus laporan "' + r.name + '" dari daftar? File Spreadsheet-nya tidak ikut terhapus.').then(function (ok) {
+            if (ok) run('deleteReport', { id: r.id }, 'Laporan dihapus.');
+          });
+        })
+      ]));
+    });
+    if (!list.children.length) list.appendChild(el('li', 'py-6 text-center text-sm text-slate-500', 'Tidak ada laporan.'));
+    drawIcons();
+  }
+
+  function renderAdminStats() {
+    var reports = admin.data.reports;
+    var active = reports.filter(function (r) { return r.status === 'AKTIF'; }).length;
+    var week = Date.now() - 7 * 86400000;
+    var recent = reports.filter(function (r) { return r.createdAt && new Date(r.createdAt).getTime() >= week; }).length;
+    var box = $('adminStats');
+    box.textContent = '';
+    box.appendChild(el('p', 'text-sm', 'Total ' + reports.length + ' • Aktif ' + active + ' • Nonaktif ' + (reports.length - active) + ' • Ditambah 7 hari terakhir ' + recent));
+    var max = Math.max.apply(null, [1].concat(admin.data.categories.map(function (c) { return c.count; })));
+    admin.data.categories.forEach(function (c) {
+      var line = el('div', 'mt-3');
+      var label = el('div', 'flex justify-between text-xs font-semibold');
+      label.appendChild(el('span', '', c.name));
+      label.appendChild(el('span', '', String(c.count)));
+      var track = el('div', 'mt-1 h-2 rounded-full bg-slate-100');
+      var bar = el('div', 'h-2 rounded-full bg-royal-600');
+      bar.style.width = Math.round(c.count / max * 100) + '%';
+      track.appendChild(bar);
+      line.appendChild(label);
+      line.appendChild(track);
+      box.appendChild(line);
+    });
+  }
+
+  function selectTab(name) {
+    Array.prototype.forEach.call(document.querySelectorAll('[data-tab]'), function (t) {
+      t.classList.toggle('tab-on', t.getAttribute('data-tab') === name);
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('[data-panel]'), function (p) {
+      p.classList.toggle('hidden', p.getAttribute('data-panel') !== name);
+    });
+  }
+
+  /* ---------- Event ---------- */
+
+  $('search').addEventListener('input', renderGrid);
+  $('sort').addEventListener('change', renderGrid);
+  $('btnAdd').addEventListener('click', function () { openForm('public'); });
+  $('btnRetry').addEventListener('click', function () { load(); });
+  $('reportForm').addEventListener('submit', submitForm);
+  Array.prototype.forEach.call(document.querySelectorAll('[data-close]'), function (b) {
+    b.addEventListener('click', function () { $('reportModal').classList.add('hidden'); });
+  });
+  $('askForm').addEventListener('submit', function (e) { e.preventDefault(); if (askDone) askDone(true); });
+  $('askCancel').addEventListener('click', function () { if (askDone) askDone(false); });
+  document.addEventListener('keydown', function (e) {
+    if (e.key !== 'Escape') return;
+    if (askDone) askDone(false);
+    else $('reportModal').classList.add('hidden');
+  });
+
+  $('btnNav').addEventListener('click', function () {
+    showView($('btnNav').getAttribute('data-view') === 'admin' ? 'home' : 'admin');
+  });
+
+  $('loginForm').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var button = e.target.querySelector('button');
+    busy(button, true);
+    server('adminLogin', $('pin').value).then(function (data) {
+      admin.token = data.token;
+      $('pin').value = '';
+      return adminRequest('data').then(function (d) {
+        admin.data = d;
+        $('loginForm').classList.add('hidden');
+        $('adminPanel').classList.remove('hidden');
+        selectTab('reports');
+        renderAdmin();
+      });
+    }).catch(function (err) { toast(err.message, 'error'); })
+      .then(function () { busy(button, false); });
+  });
+
+  $('btnLogout').addEventListener('click', function () {
+    adminRequest('logout').catch(function () {}).then(signedOut);
+  });
+  Array.prototype.forEach.call(document.querySelectorAll('[data-tab]'), function (t) {
+    t.addEventListener('click', function () { selectTab(t.getAttribute('data-tab')); });
+  });
+  $('adminSearch').addEventListener('input', renderAdminReports);
+  $('btnAdminAdd').addEventListener('click', function () { openForm('admin'); drawIcons(); });
+  $('categoryForm').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var name = $('categoryName').value;
+    $('categoryName').value = '';
+    run('addCategory', { name: name }, 'Kategori ditambahkan.');
+  });
+  $('publicSubmit').addEventListener('change', function (e) {
+    run('setPublicSubmit', { enabled: e.target.checked }, 'Pengaturan disimpan.');
+  });
+  $('pinForm').addEventListener('submit', function (e) {
+    e.preventDefault();
+    if ($('newPin').value !== $('newPin2').value) return toast('Ulangi PIN baru dengan sama persis.', 'error');
+    adminRequest('changePin', { oldPin: $('oldPin').value, newPin: $('newPin').value }).then(function (d) {
+      admin.token = d.token;
+      $('pinForm').reset();
+      toast('PIN berhasil diganti.');
+    }).catch(function (err) { toast(err.message, 'error'); });
+  });
+
+  showView(document.body.getAttribute('data-start') === 'admin' ? 'admin' : 'home');
+  load();
+})();
+</script>

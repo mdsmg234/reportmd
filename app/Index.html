@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <base target="_blank">
+  <meta charset="utf-8">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <?!= include('Styles'); ?>
+</head>
+<body class="bg-slate-50 text-slate-800 antialiased" data-start="<?= startPage ?>">
+
+  <header class="bg-gradient-to-br from-navy-950 via-navy-900 to-royal-700 text-white">
+    <div class="mx-auto max-w-6xl px-4 pb-20 pt-5">
+      <div class="flex items-center justify-between gap-3">
+        <div class="flex items-center gap-3">
+          <span class="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-white/10"><i data-lucide="layout-dashboard"></i></span>
+          <div>
+            <h1 class="text-lg font-extrabold leading-tight tracking-tight sm:text-2xl">MD REPORT CENTER</h1>
+            <p class="text-[10px] font-semibold tracking-widest text-blue-200 sm:text-xs">PUSAT AKSES LAPORAN MERCHANDISING</p>
+          </div>
+        </div>
+        <button id="btnNav" type="button" class="btn bg-white/10 text-white hover:bg-white/20">
+          <i data-lucide="shield"></i><span>Admin</span>
+        </button>
+      </div>
+      <p class="mt-6 max-w-xl text-sm text-blue-100 sm:text-base">"One Link, All Reports. Semua laporan MD dalam satu tempat."</p>
+    </div>
+  </header>
+
+  <!-- ============ BERANDA ============ -->
+  <main id="viewHome" class="mx-auto -mt-12 max-w-6xl px-4 pb-10">
+    <section class="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div class="stat"><p class="stat-label"><i data-lucide="files"></i>Total laporan</p><p id="statTotal" class="stat-value">–</p></div>
+      <div class="stat"><p class="stat-label"><i data-lucide="tags"></i>Total kategori</p><p id="statCategories" class="stat-value">–</p></div>
+      <div class="stat"><p class="stat-label"><i data-lucide="circle-check"></i>Laporan aktif</p><p id="statActive" class="stat-value">–</p></div>
+      <div class="stat"><p class="stat-label"><i data-lucide="sparkles"></i>Laporan terbaru</p><p id="statLatest" class="mt-2 line-clamp-2 text-sm font-semibold text-navy-900">–</p></div>
+    </section>
+
+    <section class="mt-6 flex flex-col gap-3 sm:flex-row">
+      <label class="relative flex-1">
+        <span class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"><i data-lucide="search"></i></span>
+        <input id="search" type="search" class="input pl-10" placeholder="Cari nama laporan..." aria-label="Cari nama laporan">
+      </label>
+      <select id="sort" class="input sm:w-44" aria-label="Urutkan">
+        <option value="default">Urutan utama</option>
+        <option value="newest">Terbaru</option>
+        <option value="name">Nama A-Z</option>
+      </select>
+      <button id="btnAdd" type="button" class="btn btn-primary"><i data-lucide="plus"></i><span>Tambah Laporan</span></button>
+    </section>
+
+    <nav id="chips" class="mt-4 flex gap-2 overflow-x-auto pb-1" aria-label="Filter kategori"></nav>
+
+    <div id="loading" class="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      <div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div>
+    </div>
+    <div id="loadError" class="empty hidden">
+      <p id="loadErrorText"></p>
+      <button id="btnRetry" type="button" class="btn btn-secondary mt-3"><i data-lucide="refresh-cw"></i>Coba lagi</button>
+    </div>
+    <div id="emptyState" class="empty hidden"></div>
+    <section id="grid" class="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3"></section>
+  </main>
+
+  <!-- ============ ADMIN ============ -->
+  <main id="viewAdmin" class="mx-auto -mt-12 hidden max-w-6xl px-4 pb-10">
+    <form id="loginForm" class="panel mx-auto max-w-sm">
+      <h2 class="text-lg font-bold text-navy-900">Masuk Admin</h2>
+      <p class="mt-1 text-sm text-slate-500">Masukkan PIN admin.</p>
+      <input id="pin" type="password" class="input mt-4" placeholder="PIN" autocomplete="current-password" maxlength="64" required>
+      <button type="submit" class="btn btn-primary mt-3 w-full"><i data-lucide="log-in"></i>Masuk</button>
+    </form>
+
+    <div id="adminPanel" class="panel hidden">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <nav id="tabs" class="flex gap-1 overflow-x-auto">
+          <button type="button" class="tab" data-tab="reports">Laporan</button>
+          <button type="button" class="tab" data-tab="categories">Kategori</button>
+          <button type="button" class="tab" data-tab="log">Riwayat</button>
+          <button type="button" class="tab" data-tab="stats">Statistik</button>
+          <button type="button" class="tab" data-tab="settings">Pengaturan</button>
+        </nav>
+        <button id="btnLogout" type="button" class="btn btn-secondary"><i data-lucide="log-out"></i>Keluar</button>
+      </div>
+
+      <section data-panel="reports" class="mt-4">
+        <div class="flex flex-col gap-2 sm:flex-row">
+          <input id="adminSearch" type="search" class="input" placeholder="Cari di daftar admin..." aria-label="Cari di daftar admin">
+          <button id="btnAdminAdd" type="button" class="btn btn-primary"><i data-lucide="plus"></i>Tambah</button>
+        </div>
+        <ul id="adminReports" class="mt-3 divide-y divide-slate-100"></ul>
+      </section>
+
+      <section data-panel="categories" class="mt-4 hidden">
+        <form id="categoryForm" class="flex gap-2">
+          <input id="categoryName" class="input" maxlength="30" placeholder="Nama kategori baru" required>
+          <button type="submit" class="btn btn-primary"><i data-lucide="plus"></i>Tambah</button>
+        </form>
+        <ul id="adminCategories" class="mt-3 divide-y divide-slate-100"></ul>
+      </section>
+
+      <section data-panel="log" class="mt-4 hidden">
+        <p class="text-xs text-slate-500">200 aktivitas terakhir.</p>
+        <ul id="adminLog" class="mt-2 divide-y divide-slate-100"></ul>
+      </section>
+
+      <section data-panel="stats" class="mt-4 hidden"><div id="adminStats"></div></section>
+
+      <section data-panel="settings" class="mt-4 hidden">
+        <div class="max-w-md space-y-6">
+          <label class="flex items-start gap-3">
+            <input id="publicSubmit" type="checkbox" class="mt-1 h-4 w-4">
+            <span><span class="block text-sm font-semibold">Pengunjung boleh menambah laporan</span>
+              <span class="block text-xs text-slate-500">Matikan sementara jika ada spam.</span></span>
+          </label>
+          <form id="pinForm" class="space-y-2">
+            <h3 class="font-bold text-navy-900">Ganti PIN</h3>
+            <input id="oldPin" type="password" class="input" placeholder="PIN lama" maxlength="64" autocomplete="current-password" required>
+            <input id="newPin" type="password" class="input" placeholder="PIN baru (minimal 8 karakter)" minlength="8" maxlength="64" autocomplete="new-password" required>
+            <input id="newPin2" type="password" class="input" placeholder="Ulangi PIN baru" minlength="8" maxlength="64" autocomplete="new-password" required>
+            <button type="submit" class="btn btn-primary">Simpan PIN</button>
+          </form>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <footer class="border-t border-slate-200 bg-white">
+    <div class="mx-auto max-w-6xl px-4 py-5 text-center text-xs text-slate-500">
+      <p class="font-semibold text-navy-900">MD REPORT CENTER</p>
+      <p class="mt-1">Daftar nama, deskripsi, dan link laporan di halaman ini bersifat <strong>publik</strong>. Jangan menulis data rahasia, dan atur akses tiap Spreadsheet di Google (Dibatasi).</p>
+    </div>
+  </footer>
+
+  <!-- ============ MODAL LAPORAN ============ -->
+  <div id="reportModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <form id="reportForm" class="modal-box" novalidate>
+      <div class="flex items-center justify-between">
+        <h2 id="modalTitle" class="text-lg font-bold text-navy-900">Tambah Laporan</h2>
+        <button type="button" class="icon-btn" data-close aria-label="Tutup"><i data-lucide="x"></i></button>
+      </div>
+      <p id="publicWarning" class="mt-3 rounded-lg bg-amber-50 p-3 text-xs text-amber-800">Nama, deskripsi, dan link yang disimpan akan terlihat oleh <strong>siapa saja</strong> yang membuka halaman ini.</p>
+
+      <label class="field">Nama laporan *
+        <input id="fName" class="input" maxlength="100" required placeholder="Contoh: Sales Harian Toko">
+      </label>
+      <label class="field">Kategori *
+        <select id="fCategory" class="input" required></select>
+      </label>
+      <label class="field">Deskripsi (opsional)
+        <textarea id="fDescription" class="input" rows="2" maxlength="300"></textarea>
+      </label>
+      <label class="field">Link Google Spreadsheet *
+        <input id="fUrl" type="url" class="input" maxlength="500" required placeholder="https://docs.google.com/spreadsheets/d/...">
+      </label>
+      <div class="trap" aria-hidden="true">
+        <label>Website <input id="fWebsite" tabindex="-1" autocomplete="off"></label>
+      </div>
+      <p id="formError" class="mt-3 hidden rounded-lg bg-red-50 p-3 text-sm text-red-700" role="alert"></p>
+      <div class="mt-4 flex justify-end gap-2">
+        <button type="button" class="btn btn-secondary" data-close>Batal</button>
+        <button id="btnSave" type="submit" class="btn btn-primary"><i data-lucide="save"></i>Simpan</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- ============ MODAL KONFIRMASI / UBAH NAMA ============ -->
+  <div id="askModal" class="modal hidden" role="dialog" aria-modal="true">
+    <form id="askForm" class="modal-box">
+      <p id="askText" class="text-sm font-semibold text-navy-900"></p>
+      <input id="askInput" class="input mt-3 hidden" maxlength="30">
+      <div class="mt-4 flex justify-end gap-2">
+        <button type="button" id="askCancel" class="btn btn-secondary">Batal</button>
+        <button type="submit" id="askOk" class="btn btn-primary">Ya</button>
+      </div>
+    </form>
+  </div>
+
+  <div id="toasts" class="fixed inset-x-4 bottom-4 z-50 flex flex-col items-center gap-2" aria-live="polite"></div>
+
+  <script src="https://cdn.jsdelivr.net/npm/lucide@0.468.0/dist/umd/lucide.min.js"></script>
+  <?!= include('Scripts'); ?>
+</body>
+</html>
