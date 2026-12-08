@@ -40,6 +40,7 @@ function doGet(e) {
   t.startPage = e && e.parameter && e.parameter.page === 'admin' ? 'admin' : 'home';
   return t.evaluate()
     .setTitle('MD REPORT CENTER')
+    .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL)
     .addMetaTag('viewport', 'width=device-width, initial-scale=1');
 }
 
